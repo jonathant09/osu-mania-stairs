@@ -48,9 +48,11 @@ gh attestation verify osu.Game.Rulesets.ManiaStairs.dll --repo jonathant09/osu-m
 
 ### Which lazer version?
 
-Each release says which osu!lazer version it was built against. Rulesets are tied to lazer's code, so a big lazer
-update can stop it loading (it just won't show up in the toolbar, or lazer shows an error about it). If that happens,
-check for a newer release, or [build it yourself](#building-from-source) against your lazer.
+Any from **2026.916.0** (September 2026) on, release or tachyon: the same DLL works in all of them. Older versions
+can't load it: they run on .NET 8, and before 2026.818 lazer's ruleset API was different. Every build is checked
+against a range of lazer versions, from 2026.916.0 to the newest, and the check runs again every week to catch new
+lazer versions. A future lazer update could still change something the ruleset uses; if it stops showing up in the
+toolbar (or lazer shows an error about it) after an update, check for a newer release.
 
 ## How to play it
 
@@ -75,26 +77,45 @@ git clone https://github.com/jonathant09/osu-mania-stairs.git
 cd osu-mania-stairs
 ```
 
-**Windows, with osu!lazer installed:** this builds against the DLLs of your installed lazer
-(`%LOCALAPPDATA%\osulazer\current`), so it always matches your version, and copies the result into
+This builds the same DLL as a release, against the osu! packages on NuGet, and on Windows copies it into
 `%APPDATA%\osu\rulesets`. Close lazer first, since it locks the DLL while running, and restart it afterwards.
 
 ```powershell
 dotnet build -c Release -p:Install=true
 ```
 
-**After a lazer update**, if the ruleset disappears or lazer shows an error about it, run that command again (and
-restart lazer). If the build itself fails, lazer changed something in mania that the code uses.
-
-**Anywhere else** (macOS, Linux, or without lazer installed): it builds against the osu! packages on NuGet instead,
-for the lazer version set as `OsuVersion` in the `.csproj`. Pass your `rulesets` folder to install it there:
+On macOS or Linux, pass your `rulesets` folder:
 
 ```powershell
 dotnet build -c Release -p:Install=true -p:RulesetsDir="$HOME/.local/share/osu/rulesets"
 ```
 
-Or build without `-p:Install=true` and copy `bin/Release/net10.0/osu.Game.Rulesets.ManiaStairs.dll` yourself. Add
-`-p:UseNuGet=true` to use NuGet even with lazer installed, and `-p:OsuVersion=...` for another lazer version.
+Or build without `-p:Install=true` and copy `bin/Release/net10.0/osu.Game.Rulesets.ManiaStairs.dll` yourself.
+
+### How it works in every lazer version
+
+- It's built against the newest osu! packages (`OsuVersion` in the `.csproj`), so on tachyon it can fill in the new
+  results screen. Older lazer versions never ask for that, so it doesn't matter that they don't have it; everything
+  it does call exists back to 2026.916.
+- After compiling, `tools/ClearReferenceVersions.cs` makes the DLL accept any version of lazer's assemblies
+  (`AnyLazerVersion.targets` says why). Without that, a ruleset built for a newer lazer doesn't load in an older one.
+- It reports the running lazer's ruleset API version as its own, so a lazer update that bumps it doesn't turn the
+  ruleset away when nothing it uses changed.
+
+### Checking a lazer version
+
+`tools/CompatCheck` loads the DLL the way lazer does and compiles every method in it against a given lazer version,
+so it finds anything that version doesn't have. Against a version on NuGet, or your installed lazer:
+
+```powershell
+dotnet run -c Release --project tools/CompatCheck -p:OsuVersion=2026.1124.0 -- bin/Release/net10.0/osu.Game.Rulesets.ManiaStairs.dll
+```
+
+```powershell
+dotnet run -c Release --project tools/CompatCheck -p:LazerDir="$env:LOCALAPPDATA\osulazer\current" -- bin/Release/net10.0/osu.Game.Rulesets.ManiaStairs.dll
+```
+
+GitHub Actions runs it against a range of versions on every push and every week.
 
 ### Making a release
 
@@ -113,4 +134,7 @@ git push origin v1.0.1
 - `StairsBeatmapConverter.cs`: the only new logic. One mania note per standard object, lane = object index mod key count.
 - `ManiaStairsModOptions.cs`: the Stairs Options mod.
 - `StairsSettingsSubsection.cs`: scroll direction / speed / colouring settings for this ruleset.
-- `.github/workflows/release.yml`: builds every push, and publishes a release for every `v*` tag.
+- `AnyLazerVersion.targets`, `tools/ClearReferenceVersions.cs`: let the DLL load in any lazer version.
+- `tools/CompatCheck`: checks the DLL against a lazer version.
+- `.github/workflows/release.yml`: builds and checks every push (and weekly), and publishes a release for every `v*`
+  tag.

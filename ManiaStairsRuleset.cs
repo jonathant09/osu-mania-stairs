@@ -48,7 +48,10 @@ namespace osu.Game.Rulesets.ManiaStairs
         public override string Description => "osu!mania stairs";
         public override string ShortName => SHORT_NAME;
         public override string PlayingVerb => "Climbing stairs";
-        public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
+        // Whatever the running lazer's mania says. CURRENT_RULESET_API_VERSION would be fixed when this is compiled, and
+        // lazer refuses a ruleset whose value isn't its own, so a lazer that bumps it would refuse this one even if
+        // nothing it uses changed. Real incompatibilities still show up: lazer test-loads every ruleset at startup.
+        public override string RulesetAPIVersionSupported => mania.RulesetAPIVersionSupported;
 
         public override Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.Signal };
 
